@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+package fixbug; // 声明代码所在包
+
+// 定义下面的选项，表示生成的service服务类和rpc方法描述，默认不生成
+option cc_generic_services = true;
+
+message ResultCode {
+  int32 errcode = 1;
+  bytes errmsg = 2;
+}
+
+// 定义登录消息请求类型
+message LoginRequest {
+  bytes name = 1;
+  bytes pwd = 2;
+}
+
+// 定义登录消息响应类型
+message LoginResponse {
+  ResultCode result = 1;
+  bool success = 3;
+}
+
+message User {
+  bytes name = 1;
+  uint32 age = 2;
+  enum Sex {
+    MAN = 0;
+    WOMAN = 1;
+  }
+  Sex sex = 3;
+}
+
+message GetFriendListsResponse {
+  ResultCode result = 1;
+  repeated User friend_list = 2; // 列表类型
+}
+
+message GetFriendListsRequest {
+  uint32 user_id = 1;
+}
+
+// 定义rpc方法类型
+service UserServiceRpc {
+  rpc Login(LoginRequest) returns (LoginResponse);
+  rpc GetFriendLists(GetFriendListsRequest) returns (GetFriendListsResponse);
+}
