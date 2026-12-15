@@ -1,6 +1,10 @@
 #pragma once
 
 #include <google/protobuf/service.h>
+#include <muduo/net/TcpServer.h>
+#include <muduo/net/EventLoop.h>
+#include <muduo/net/InetAddress.h>
+#include <memory>
 
 class RpcProvider {
 public:
@@ -8,5 +12,13 @@ public:
     void NotifyService(google::protobuf::Service *service);
 
     void Run();
+
+private:
+    std::unique_ptr<muduo::net::TcpServer> tcpserverPtr_;
+    muduo::net::EventLoop eventLoop_;
+
+private:
+    void OnConnection(const muduo::net::TcpConnectionPtr &conn);
+    void OnMessage(const muduo::net::TcpConnectionPtr &conn, muduo::net::Buffer* buf, muduo::Timestamp t);
 };
  

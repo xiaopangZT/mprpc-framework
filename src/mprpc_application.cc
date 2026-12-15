@@ -43,3 +43,7 @@ void MprpcApplication::Init(int argc, char** argv) {
 void MprpcApplication::print() {
     config_.printConfigItems();
 }
+
+MprpcConfig& MprpcApplication::GetConfig() {
+    return config_;
+}
