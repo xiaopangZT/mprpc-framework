@@ -1,4 +1,5 @@
 #include "mprpc_application.h"
+#include "logger.h"
 #include <iostream>
 #include <unistd.h>
 
@@ -35,7 +36,7 @@ void MprpcApplication::Init(int argc, char** argv) {
 
     // 解析配置文件
     if (!config_.loadConfigFile(config_file.c_str())) {
-        std::cout << "parse configuration file error!!!" << std::endl;
+        LOG_ERR("parse configuration file error!!! file:%s", config_file.c_str());
         exit(EXIT_FAILURE);
     }
 }

@@ -1,4 +1,5 @@
 #include "mprpc_config.h"
+#include "logger.h"
 
 #include <fstream>
 #include <iostream>
@@ -59,6 +60,6 @@ std::string MprpcConfig::getConfigItem(std::string key) {
 
 void MprpcConfig::printConfigItems() {
     for (auto it : config_table_) {
-        std::cout << "key:" << it.first << ", value:" << it.second << std::endl;
+        LOG_INFO("key:%s, value:%s", it.first.c_str(), it.second.c_str());
     }
 }

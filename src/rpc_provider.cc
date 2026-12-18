@@ -5,8 +5,10 @@
 #include <thread>
 
 #include "mprpc_application.h"
+#include "logger.h"
 #include "muduo/net/InetAddress.h"
 #include "rpcheader.pb.h"
+#include "zookeeperutil.h"
 
 void RpcProvider::NotifyService(google::protobuf::Service *service) {
     ServiceInfo service_info;
@@ -39,15 +41,31 @@ void RpcProvider::Run() {
 
     server.setThreadNum(std::thread::hardware_concurrency());
 
+    // 把当前rpc节点上要发布的服务全部注册到zk上，让rpc client可以从zk上发现服务
+    // zkCli 要一直活到 loop() 结束：session 断开后，下面的临时节点会被 zk 自动删除
+    ZkClient zkCli;
+    zkCli.Start();
+    const std::string host_data = ip + ":" + std::to_string(port);
+    for (auto &sp : serviceMap_) {
+        // service_name 为永久性节点
+        std::string service_path = "/" + sp.first;
+        zkCli.Create(service_path.c_str(), nullptr, 0);
+        for (auto &mp : sp.second.m_methodMap) {
+            // service_name/method_name 为临时性节点，存放该方法所在的 ip:port
+            std::string method_path = service_path + "/" + mp.first;
+            zkCli.Create(method_path.c_str(), host_data.c_str(), host_data.size(), ZOO_EPHEMERAL);
+        }
+    }
+
     server.start();
     eventLoop_.loop();
 }
 
 void RpcProvider::OnConnection(const muduo::net::TcpConnectionPtr &conn) {
     if (conn->connected()) {
-        std::cout << "new connect: " << conn->localAddress().toIpPort() << std::endl;
+        LOG_INFO("new connect: %s", conn->localAddress().toIpPort().c_str());
     } else {
-        std::cout << "client disconnect" << std::endl;
+        LOG_INFO("client disconnect");
         conn->shutdown();
     }
 }
@@ -70,30 +88,25 @@ void RpcProvider::OnMessage(const muduo::net::TcpConnectionPtr &conn, muduo::net
         method_name = rpcHeader.method_name();
         args_size = rpcHeader.args_size();
     } else {
-        std::cout << "rpc_header_str: " << rpc_header_str << " parse error !" << std::endl;
+        LOG_ERR("rpc header parse error! header_size:%u", header_size);
         return;
     }
 
     std::string args_str = recv_buf.substr(4 + header_size, args_size);
 
-    // 打印调试信息
-    std::cout << "============================================" << std::endl;
-    std::cout << "header_size: " << header_size << std::endl;
-    std::cout << "rpc_header_str: " << rpc_header_str << std::endl;
-    std::cout << "service_name: " << service_name << std::endl;
-    std::cout << "method_name: " << method_name << std::endl;
-    std::cout << "args_str: " << args_str << std::endl;
-    std::cout << "============================================" << std::endl;
+    // 记录调试信息（header 和参数是二进制序列化数据，只记录长度）
+    LOG_INFO("recv rpc request: service:%s method:%s header_size:%u args_size:%u", service_name.c_str(),
+             method_name.c_str(), header_size, args_size);
 
     auto it = serviceMap_.find(service_name);
     if (it == serviceMap_.end()) {
-        std::cout << service_name << " is not exist!" << std::endl;
+        LOG_ERR("%s is not exist!", service_name.c_str());
         return;
     }
 
     auto mit = it->second.m_methodMap.find(method_name);
     if (mit == it->second.m_methodMap.end()) {
-        std::cout << service_name << ":" << method_name << " is not exist!" << std::endl;
+        LOG_ERR("%s:%s is not exist!", service_name.c_str(), method_name.c_str());
         return;
     }
 
@@ -103,7 +116,7 @@ void RpcProvider::OnMessage(const muduo::net::TcpConnectionPtr &conn, muduo::net
     // 生成rpc方法调用的请求request和响应response参数
     google::protobuf::Message *request = service->GetRequestPrototype(method).New();
     if (!request->ParseFromString(args_str)) {
-        std::cout << "request parse error, content:" << args_str << std::endl;
+        LOG_ERR("request parse error! service:%s method:%s args_size:%u", service_name.c_str(), method_name.c_str(), args_size);
         return;
     }
 
@@ -123,7 +136,7 @@ void RpcProvider::SendRpcResponse(const muduo::net::TcpConnectionPtr &conn, goog
         // 序列化成功后，通过网络把rpc方法执行的结果发送会rpc的调用方
         conn->send(response_str);
     } else {
-        std::cout << "serialize response_str error!" << std::endl;
+        LOG_ERR("serialize response_str error!");
     }
     conn->shutdown();  // 模拟http的短链接服务，由rpcprovider主动断开连接
 }
